@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from . import APP_VERSION
 from .config_builder import validate_configuration
+from .hf_models import GatedFilter, HFModelBrowser, HFModelSearchResponse, SortOption
 from .runner import JobManager
 from .schemas import (
     ConfigValidationRequest,
@@ -63,6 +64,7 @@ app.add_middleware(
 
 job_manager = JobManager()
 update_checker = UpdateChecker()
+hf_model_browser = HFModelBrowser()
 
 MANIFEST_DIR = Path(os.environ.get("HERETIC_STUDIO_DATA_DIR", Path.home() / ".heretic_studio"))
 GUI_FILE = Path(__file__).resolve().parent.parent / "heretic_studio.html"
@@ -75,7 +77,11 @@ class SecretWriteRequest(BaseModel):
 
 @app.exception_handler(Exception)
 async def safe_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+    """Prevent leaking raw stack traces or internal file paths."""
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+    )
 
 
 def _get_vault() -> SecretVault:
@@ -235,6 +241,42 @@ def remove_secret(key_name: str) -> JSONResponse:
         return JSONResponse({"deleted": removed, "key": key_name})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get(
+    "/api/models/curated",
+    response_model=HFModelSearchResponse,
+    dependencies=[Depends(require_auth)],
+)
+def get_curated_models(
+    vram_gb: float | None = Query(default=None, gt=0, le=512),
+) -> HFModelSearchResponse:
+    return hf_model_browser.curated(vram_override_gb=vram_gb)
+
+
+@app.get(
+    "/api/models/search",
+    response_model=HFModelSearchResponse,
+    dependencies=[Depends(require_auth)],
+)
+def search_hf_models(
+    q: str = Query(default="", max_length=120),
+    sort: SortOption = Query(default="downloads"),
+    gated: GatedFilter = Query(default="all"),
+    limit: int = Query(default=18, ge=1, le=30),
+    force: bool = Query(default=False),
+    vram_gb: float | None = Query(default=None, gt=0, le=512),
+) -> HFModelSearchResponse:
+    hf_token = _get_vault().get_secret("hf_token")
+    return hf_model_browser.search(
+        query=q,
+        sort=sort,
+        gated_filter=gated,
+        limit=limit,
+        force=force,
+        vram_override_gb=vram_gb,
+        hf_token=hf_token,
+    )
 
 
 @app.get("/")

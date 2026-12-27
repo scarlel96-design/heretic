@@ -29,6 +29,8 @@ def _derive_key(passphrase: str, salt: bytes) -> bytes:
 
 
 class EncryptedFileVault:
+    """AES-256-GCM encrypted key/value vault stored atomically with 0o600 permissions."""
+
     def __init__(self, vault_path: Path, passphrase: str) -> None:
         if not passphrase or len(passphrase) < 8:
             raise ValueError("Vault passphrase must be at least 8 characters long.")
@@ -97,6 +99,8 @@ class EncryptedFileVault:
 
 
 class SecretVault:
+    """Primary OS keyring storage with EncryptedFileVault fallback."""
+
     def __init__(self, data_dir: Path, fallback_passphrase: str | None = None) -> None:
         self._data_dir = data_dir
         self._vault_path = data_dir / "secrets.vault.json"
@@ -131,6 +135,22 @@ class SecretVault:
             return "keyring"
         self._get_file_vault().set_secret(key_name, value)
         return "encrypted_file"
+
+    def get_secret(self, key_name: str) -> str | None:
+        """Retrieve an allowlisted secret value for internal backend calls only."""
+        if key_name not in ALLOWED_SECRET_KEYS:
+            return None
+        if self._keyring is not None:
+            try:
+                return self._keyring.get_password(SERVICE_NAME, key_name)
+            except Exception:
+                return None
+        if not self._vault_path.exists() or not self._fallback_passphrase:
+            return None
+        try:
+            return self._get_file_vault().get_secret(key_name)
+        except Exception:
+            return None
 
     def has_secret(self, key_name: str) -> bool:
         if key_name not in ALLOWED_SECRET_KEYS:

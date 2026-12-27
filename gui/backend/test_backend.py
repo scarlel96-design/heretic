@@ -214,5 +214,83 @@ class TestBackendAPI(unittest.TestCase):
             self.assertTrue(checker.check(force=False).cached)
 
 
+class TestHFModelBrowser(unittest.TestCase):
+    """Verify HF model browser parsing, VRAM fit heuristics, caching, offline fallback, and auth."""
+
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+
+    def test_param_size_and_vram_fit_heuristics(self) -> None:
+        from backend.hf_models import compute_vram_estimates, compute_vram_fit, estimate_model_params_b
+
+        self.assertEqual(estimate_model_params_b("Qwen/Qwen3-4B-Instruct-2507"), 4.0)
+        self.assertEqual(estimate_model_params_b("meta-llama/Llama-3.1-8B-Instruct"), 8.0)
+        self.assertIsNotNone(estimate_model_params_b("mistralai/Mixtral-8x7B-Instruct-v0.1"))
+        self.assertIsNone(estimate_model_params_b("custom/no-size-hint"))
+
+        fp16, q4 = compute_vram_estimates(4.0)
+        self.assertEqual(compute_vram_fit(fp16, q4, available_vram_gb=24.0), "comfortable")
+        self.assertEqual(compute_vram_fit(fp16, q4, available_vram_gb=8.0), "4bit_recommended")
+        self.assertEqual(compute_vram_fit(fp16, q4, available_vram_gb=2.0), "too_large")
+        self.assertEqual(compute_vram_fit(None, None, available_vram_gb=12.0), "unknown")
+
+    def test_hf_proxy_parses_and_caches_results(self) -> None:
+        import httpx
+        from backend.hf_models import HFModelBrowser
+
+        fake_payload = [
+            {
+                "id": "Qwen/Qwen2.5-7B-Instruct",
+                "author": "Qwen",
+                "downloads": 123456,
+                "likes": 789,
+                "gated": False,
+                "pipeline_tag": "text-generation",
+                "tags": ["license:apache-2.0", "text-generation"],
+            },
+            {
+                "id": "meta-llama/Llama-3.1-8B-Instruct",
+                "author": "meta-llama",
+                "downloads": 99999,
+                "likes": 555,
+                "gated": True,
+                "pipeline_tag": "text-generation",
+                "cardData": {"license": "llama3.1"},
+            },
+        ]
+        mock_resp = httpx.Response(200, json=fake_payload)
+        browser = HFModelBrowser(ttl_seconds=300)
+        with patch.object(httpx.Client, "get", return_value=mock_resp):
+            first = browser.search(query="qwen", gated_filter="open_only", force=True, vram_override_gb=12.0)
+            self.assertEqual(first.status, "ok")
+            self.assertEqual(first.source, "huggingface_api")
+            self.assertEqual(len(first.models), 1)
+            self.assertEqual(first.models[0].license, "apache-2.0")
+            self.assertEqual(first.models[0].vram_fit, "4bit_recommended")
+            second = browser.search(query="qwen", gated_filter="open_only", force=False, vram_override_gb=12.0)
+            self.assertTrue(second.cached)
+
+    def test_hf_proxy_offline_fallback_returns_curated(self) -> None:
+        import httpx
+        from backend.hf_models import HFModelBrowser
+
+        browser = HFModelBrowser(ttl_seconds=300)
+        with patch.object(httpx.Client, "get", side_effect=httpx.ConnectError("offline")):
+            res = browser.search(query="Qwen", force=True, vram_override_gb=12.0)
+            self.assertEqual(res.status, "offline")
+            self.assertEqual(res.source, "curated_fallback")
+            self.assertGreaterEqual(len(res.models), 1)
+
+    def test_models_endpoints_require_auth_and_set_headers(self) -> None:
+        self.assertEqual(self.client.get("/api/models/curated").status_code, 401)
+        self.assertEqual(self.client.get("/api/models/search?q=qwen").status_code, 401)
+        ok_resp = self.client.get("/api/models/curated?vram_gb=12", headers=AUTH_HEADERS)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertIn("Content-Security-Policy", ok_resp.headers)
+        body = ok_resp.json()
+        self.assertEqual(body["source"], "curated")
+        self.assertGreaterEqual(len(body["models"]), 6)
+
+
 if __name__ == "__main__":
     unittest.main()
