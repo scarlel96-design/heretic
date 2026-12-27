@@ -3,4 +3,4 @@
 Inherits AGPL-3.0-or-later from upstream p-e-w/heretic.
 """
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"

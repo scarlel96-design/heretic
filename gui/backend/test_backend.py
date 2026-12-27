@@ -1,9 +1,11 @@
-"""Automated unit & security tests for the Heretic Studio backend bridge."""
+"""Automated unit, security, and i18n QA tests for Heretic Studio."""
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -25,6 +27,43 @@ from backend.updater import UpdateChecker, _is_newer  # noqa: E402
 from backend.vault import EncryptedFileVault  # noqa: E402
 
 AUTH_HEADERS = {"Authorization": f"Bearer {security.SESSION_TOKEN}"}
+
+
+def _flatten_keys(obj: dict, prefix: str = "") -> dict[str, str]:
+    out: dict[str, str] = {}
+    for k, v in obj.items():
+        key = f"{prefix}.{k}" if prefix else k
+        if isinstance(v, dict):
+            out.update(_flatten_keys(v, key))
+        else:
+            out[key] = str(v)
+    return out
+
+
+class TestI18nParityAndQA(unittest.TestCase):
+    """Verify JSON syntax, exact key parity, and placeholder parity across locales."""
+
+    def test_locales_key_and_placeholder_parity(self) -> None:
+        locales_dir = GUI_ROOT / "locales"
+        en_raw = json.loads((locales_dir / "en.json").read_text(encoding="utf-8"))
+        en_flat = _flatten_keys(en_raw)
+        placeholder_re = re.compile(r"\{[a-zA-Z0-9_]+\}")
+
+        for locale_file in ("ko-KR.json", "ja.json"):
+            target_raw = json.loads((locales_dir / locale_file).read_text(encoding="utf-8"))
+            target_flat = _flatten_keys(target_raw)
+            missing = set(en_flat.keys()) - set(target_flat.keys())
+            extra = set(target_flat.keys()) - set(en_flat.keys())
+            self.assertEqual(missing, set(), f"{locale_file} missing keys: {sorted(missing)}")
+            self.assertEqual(extra, set(), f"{locale_file} extra keys: {sorted(extra)}")
+            for key, en_val in en_flat.items():
+                t_val = target_flat[key]
+                self.assertTrue(t_val.strip(), f"{locale_file} has empty value for {key}")
+                self.assertEqual(
+                    sorted(placeholder_re.findall(en_val)),
+                    sorted(placeholder_re.findall(t_val)),
+                    f"{locale_file} placeholder mismatch in {key}",
+                )
 
 
 class TestSecurityControls(unittest.TestCase):

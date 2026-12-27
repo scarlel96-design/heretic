@@ -1,72 +1,52 @@
-# Heretic Studio GUI (`feat/heretic-studio-gui`)
+# Heretic Studio (`gui/`) — v0.3.0
 
-Cross-platform desktop/web control center wrapper for [Heretic](https://github.com/p-e-w/heretic) v2.x.
+Cross-platform desktop/web GUI wrapper for [p-e-w/heretic](https://github.com/p-e-w/heretic) v2.x, licensed under **AGPL-3.0-or-later** (inheriting upstream Heretic license).
 
-> **License Notice**: Inherits **AGPL-3.0-or-later** from upstream `p-e-w/heretic`. All original copyright notices and license terms remain intact.
+## What's New in v0.3.0
+- **Desktop Layout Fix**: Replaced brittle `sticky`/`100vh`/nested `backdrop-filter` flex sizing with a deterministic CSS Grid desktop shell (`.app-frame` / `.app-body` / `.app-sidebar` / `.app-workspace`) verified at 1280×800, 1440×900, and 390×844 viewports. Added offline-safe `tailwind` guard so local/offline launches never raise `ReferenceError`.
+- **Multi-language i18n (`gui/locales/`)**: Complete `ko-KR.json`, `en.json`, and `ja.json` dictionaries with browser/OS locale detection, live in-app switching without page reload, `word-break: keep-all` Korean typography, and automated key/placeholder parity unit tests.
+- **Light / Dark / System Theme**: Semantic CSS variables with accessible contrast, `prefers-color-scheme` system sync, and `prefers-reduced-motion` support. Only benign UI preferences (theme/language) are stored in `localStorage`.
+- **3-Version Release Updates Panel**: Shows **Studio GUI (`0.3.0`)**, **locally installed `heretic` CLI**, and **latest upstream `p-e-w/heretic` Release** (with release notes summary and tag fallback). Includes guided manual update commands and never silently executes remote code.
+- **Upstream Sync Workflow**: `.github/workflows/upstream-heretic-check.yml` checks upstream releases on a schedule and opens a review Issue when a new release appears (no blind auto-merge of breaking changes).
+- **Windows-Style Window Controls Everywhere**: Minimize (`—`), Maximize/Restore (`□`/`❐`), and Close (`×` with red hover) are anchored to the **right edge** across Windows, macOS, and Linux.
 
-## Project Structure
-- `gui/heretic_studio.html` — Single-file frontend UI (strict Heretic v2.x config builder, Windows-style right-aligned window controls on all OSes, simulation preview, SSE log viewer, update checker).
-- `gui/desktop.py` — Cross-platform desktop launcher (`pywebview` frameless window with `WindowAPI` for Minimize / Maximize / Close; falls back gracefully to default browser).
-- `gui/backend/` — Local FastAPI bridge bound strictly to `127.0.0.1`:
-  - `GET /api/health` — Python, PyTorch/CUDA/MPS/CPU, `heretic` CLI, and optional `blood` CLI tools check.
-  - `POST /api/config/validate` — Strict Heretic v2.x validation, v1.x incompatible key detection, TOML generation, safe `argv` list preview.
-  - `POST /api/jobs/start`, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel`, `GET /api/jobs/{id}/logs` — Safe subprocess runner (no `shell=True`) with dry-run mode and SSE log streaming.
-  - `GET /api/updates` — GitHub release/tag update checker with TTL cache, rate-limit handling, and offline fallback (never executes remote code).
-  - `GET/POST /api/manifest` — `reproduce.json` manifest loader/exporter.
-  - `requirements.txt` — Verified compatible dependency ranges and license notes.
-  - `test_backend.py` — Automated `unittest` + `TestClient` suite.
+## Directory Structure
+- `gui/heretic_studio.html` — Single-file frontend UI (offline-safe, safe DOM escaping, i18n, theme)
+- `gui/desktop.py` — Cross-platform desktop launcher (`pywebview` + local `127.0.0.1` FastAPI backend, graceful browser fallback)
+- `gui/run_desktop.bat` / `gui/run_desktop.sh` — Quick launchers for Windows, macOS, and Linux
+- `gui/build_pyinstaller.spec` — Optional PyInstaller packaging spec for standalone desktop bundles
+- `gui/locales/` — Translation dictionaries (`ko-KR.json`, `en.json`, `ja.json`)
+- `gui/backend/` — Local FastAPI + Pydantic v2 bridge (`app.py`, `schemas.py`, `security.py`, `vault.py`, `config_builder.py`, `runner.py`, `updater.py`, `test_backend.py`, `requirements.txt`)
+- `gui/SECURITY.md` — Security architecture, threat model, and reporting policy
+- `.github/workflows/upstream-heretic-check.yml` — Scheduled upstream release monitor
 
-## Cross-Platform Setup & Launch
-
-### Prerequisites
-- Python **3.10+** (Heretic upstream requires Python 3.10+ and PyTorch 2.6+ for actual model runs).
-- Install backend dependencies:
-  ```bash
-  pip install -r gui/backend/requirements.txt
-  # Optional native desktop window wrapper:
-  pip install "pywebview>=5.3.0,<7.0.0"
-  # Upstream Heretic CLI (required for live model modification):
-  pip install -U heretic-llm
-  ```
-
-### Windows (PowerShell)
-```powershell
-cd gui
-python desktop.py
-```
-
-### macOS (Terminal)
+## Quick Start
 ```bash
-cd gui
-python3 desktop.py
-```
-> Note: On macOS, `gui/heretic_studio.html` uses the unified Windows-style right-aligned window controls (`—`, `□`, `×`) inside a frameless `pywebview` window.
+# Install backend dependencies (use a virtualenv)
+pip install -r gui/backend/requirements.txt
 
-### Linux (Bash)
+# Launch on macOS / Linux
+chmod +x gui/run_desktop.sh
+./gui/run_desktop.sh
+```
+
+```bat
+:: Launch on Windows
+gui\run_desktop.bat
+```
+
+## Optional PyInstaller Packaging
 ```bash
-cd gui
-python3 desktop.py
+pip install pyinstaller
+pyinstaller gui/build_pyinstaller.spec
 ```
-> Note: `pywebview` on Linux uses GTK/WebKitGTK or Qt depending on installed system bindings. If `pywebview` is not installed, `desktop.py` automatically serves `http://127.0.0.1:8765` and opens your default browser.
 
-## Verification
-Run backend syntax & automated tests:
+## Verification & Tests
 ```bash
-cd gui
-python3 -m py_compile desktop.py backend/*.py
-python3 -m unittest backend/test_backend.py -v
+python3 -m unittest gui/backend/test_backend.py -v
 ```
+Tests cover session bearer auth rejection, constant-time token comparison, path traversal blocking, log secret redaction, Scrypt + AES-256-GCM vault round-trip, security headers/CSP, and i18n key/placeholder parity across `ko-KR`, `en`, and `ja`.
 
-## Optional `anomalyco/blood` CLI Companion
-`anomalyco/blood` is early pre-alpha (not suitable for production crypto/TLS or replacing Python/PyTorch). Its standalone CLI tools can be used optionally for fast manifest and log inspection:
-```bash
-brew install anomalyco/tap/blood-tools
-bjq '.trials | sort_by(.kl_divergence)' reproduce.json
-bgrep "KL divergence" heretic_run.log
-```
-
-## Design & Engineering References
-- **UI UX Pro Max** (`nextlevelbuilder/ui-ux-pro-max-skill`)
-- **Transitions.dev** (`Jakubantalik/transitions.dev`)
-- **Open UI** (`open-ui.org`)
-- **Desktop Shell**: Consistent cross-platform right-aligned window controls and privacy blur / reduced-motion accessibility support.
+## Compatibility Note
+- Targets **Heretic v2.x** (`heretic-llm`, Python `3.10+`, PyTorch `2.6+`). Heretic v1.x TOML configs are incompatible with v2.x.
+- Security posture is documented in `gui/SECURITY.md` (`127.0.0.1` bind only, per-session bearer token, OS `keyring` + AES-256-GCM encrypted fallback vault, `shell=False` argv execution, log redaction, HTTPS-only update checks with `follow_redirects=False` and 1 MiB response cap).

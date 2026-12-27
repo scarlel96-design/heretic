@@ -1,8 +1,13 @@
-"""Safe GitHub update checker with HTTPS-only, size cap, caching, and offline fallback."""
+"""Safe GitHub release-based update checker (Studio GUI + Local CLI + Upstream).
+
+HTTPS-only, 1 MiB response cap, disabled auto-redirects, TTL caching, and
+graceful offline fallback. Never executes remote code.
+"""
 
 from __future__ import annotations
 
 import datetime
+import importlib.metadata
 import json
 import re
 import time
@@ -38,6 +43,16 @@ def _is_newer(latest: str | None, current: str | None) -> bool:
     l_pad = l_ver + (0,) * (max_len - len(l_ver))
     c_pad = c_ver + (0,) * (max_len - len(c_ver))
     return l_pad > c_pad
+
+
+def detect_local_cli_version() -> str | None:
+    """Safely inspect locally installed heretic-llm package version without subprocess."""
+    for dist_name in ("heretic-llm", "heretic"):
+        try:
+            return importlib.metadata.version(dist_name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return None
 
 
 def _safe_json(resp: httpx.Response) -> Any:
@@ -80,6 +95,8 @@ class UpdateChecker:
             if resp.status_code == 200:
                 data: dict[str, Any] = _safe_json(resp)
                 tag = data.get("tag_name")
+                body = (data.get("body") or "").strip().replace("\r\n", "\n")
+                summary = body[:240] + ("…" if len(body) > 240 else "") if body else "Latest release fetched."
                 return RepoUpdateInfo(
                     repository=repo,
                     current_version=current_version,
@@ -87,7 +104,7 @@ class UpdateChecker:
                     release_url=data.get("html_url"),
                     update_available=_is_newer(tag, current_version),
                     status="ok",
-                    message="Latest release fetched successfully.",
+                    message=summary,
                 )
             if resp.status_code == 404:
                 t_resp = client.get(tags_url, headers=headers)
@@ -102,7 +119,7 @@ class UpdateChecker:
                             release_url=f"https://github.com/{repo}/tags",
                             update_available=_is_newer(tag, current_version),
                             status="ok",
-                            message="Latest tag fetched successfully.",
+                            message="Latest tag fetched (no published GitHub Release yet).",
                         )
                 return RepoUpdateInfo(
                     repository=repo,
@@ -136,9 +153,10 @@ class UpdateChecker:
         if not force and self._cached_response and (now - self._cached_at) < self._ttl:
             return self._cached_response.model_copy(update={"cached": True})
 
+        local_cli_ver = current_upstream_version or detect_local_cli_version()
         with httpx.Client(timeout=5.0, follow_redirects=False) as client:
             app_info = self._fetch_latest(client, FORK_REPO, APP_VERSION)
-            upstream_info = self._fetch_latest(client, UPSTREAM_REPO, current_upstream_version)
+            upstream_info = self._fetch_latest(client, UPSTREAM_REPO, local_cli_ver)
 
         response = UpdateCheckResponse(
             checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -147,8 +165,8 @@ class UpdateChecker:
             upstream=upstream_info,
             manual_steps=[
                 "git checkout feat/heretic-studio-gui && git pull origin feat/heretic-studio-gui",
-                "pip install -U heretic-llm",
-                "git fetch upstream && git merge upstream/master  # review conflicts manually",
+                "pip install --upgrade heretic-llm",
+                "git fetch upstream && git merge upstream/master  # review breaking changes manually",
             ],
         )
         self._cached_response = response
