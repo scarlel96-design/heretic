@@ -109,5 +109,32 @@
     "clear": "지우기",
     "copied": "{item} 복사 완료",
     "saved": "{item} 저장 완료"
+  },
+  "models": {
+    "title": "모델 브라우저 및 VRAM 가이드",
+    "search_placeholder": "Hugging Face 모델 검색 (예: Qwen, Llama, Mistral)",
+    "sort_downloads": "다운로드순",
+    "sort_likes": "좋아요순",
+    "gated_all": "전체 접근",
+    "gated_open": "공개 모델만",
+    "gated_only": "승인 필요만",
+    "tier_all": "전체 용량",
+    "tier_6_8": "6–8 GB VRAM",
+    "tier_12": "12 GB VRAM",
+    "tier_24": "24 GB VRAM",
+    "offline_notice": "스탠드얼론/오프라인 모드: 추천 시작 모델을 표시합니다. 로컬 백엔드를 연결하면 실시간 Hugging Face 검색을 사용할 수 있습니다.",
+    "live_notice": "Hugging Face API 실시간 결과 ({count}개).",
+    "manual_toggle": "owner/repo 직접 입력 (고급)",
+    "selected_badge": "선택됨",
+    "select_btn": "모델 선택",
+    "gated_badge": "승인 필요",
+    "open_badge": "공개",
+    "fit_comfortable": "여유 (FP16)",
+    "fit_4bit": "4비트 권장",
+    "fit_too_large": "용량 초과",
+    "fit_unknown": "크기 미확인",
+    "est_label": "추정 {fp16} GB FP16 · {q4} GB 4비트",
+    "empty_results": "조건에 맞는 모델이 없습니다.",
+    "loading": "Hugging Face 검색 중..."
   }
 }

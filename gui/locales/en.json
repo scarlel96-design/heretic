@@ -109,5 +109,32 @@
     "clear": "Clear",
     "copied": "{item} copied",
     "saved": "{item} saved"
+  },
+  "models": {
+    "title": "Model Picker & VRAM Guide",
+    "search_placeholder": "Search Hugging Face models (e.g. Qwen, Llama, Mistral)",
+    "sort_downloads": "Most downloads",
+    "sort_likes": "Most likes",
+    "gated_all": "All access",
+    "gated_open": "Open only",
+    "gated_only": "Gated only",
+    "tier_all": "All tiers",
+    "tier_6_8": "6–8 GB VRAM",
+    "tier_12": "12 GB VRAM",
+    "tier_24": "24 GB VRAM",
+    "offline_notice": "Standalone/offline mode: showing curated starter models. Connect local backend for live Hugging Face search.",
+    "live_notice": "Showing live results from Hugging Face API ({count}).",
+    "manual_toggle": "Manual owner/repo input (advanced)",
+    "selected_badge": "Selected",
+    "select_btn": "Use model",
+    "gated_badge": "Gated",
+    "open_badge": "Open",
+    "fit_comfortable": "Comfortable (FP16)",
+    "fit_4bit": "4-bit Recommended",
+    "fit_too_large": "Too Large",
+    "fit_unknown": "Size Unknown",
+    "est_label": "Est. {fp16} GB FP16 · {q4} GB 4-bit",
+    "empty_results": "No models matched your filter.",
+    "loading": "Searching Hugging Face..."
   }
 }
