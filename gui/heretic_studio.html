@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="ko" class="antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heretic Studio — v0.3.0</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Pretendard"', '"Noto Sans KR"', '"Inter"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', '"Apple SD Gothic Neo"', '"Malgun Gothic"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Cascadia Code"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+    }
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #f3f5f8;
+      --bg-titlebar: #f8fafc;
+      --bg-sidebar: #eef1f6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #e9edf3;
+      --text-primary: #101828;
+      --text-secondary: #475467;
+      --text-muted: #667085;
+      --border-hairline: rgba(16, 24, 40, 0.09);
+      --border-strong: rgba(16, 24, 40, 0.18);
+      --accent: #2f6bff;
+      --accent-soft: rgba(47, 107, 255, 0.11);
+      --radius-card: 18px;
+      --radius-control: 12px;
+      --shadow-card: 0 4px 16px -8px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+      --t-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --t-fast: 150ms;
+      --t-base: 240ms;
+    }
+
+    html.dark {
+      --bg-canvas: #0b0e14;
+      --bg-titlebar: #111620;
+      --bg-sidebar: #0f141d;
+      --bg-surface: #151b26;
+      --bg-subtle: #1e2635;
+      --text-primary: #f2f4f7;
+      --text-secondary: #b5bfd0;
+      --text-muted: #8a97ab;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --accent: #528bff;
+      --accent-soft: rgba(82, 139, 255, 0.18);
+      --shadow-card: 0 8px 24px -10px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: "Pretendard", "Noto Sans KR", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      transition: background-color var(--t-base) var(--t-spring), color var(--t-base) var(--t-spring);
+    }
+
+    /* Rock-solid CSS Grid Desktop Shell (fixes v0.2.0 desktop sticky/flex/backdrop-filter collapse) */
+    .app-frame {
+      display: grid;
+      grid-template-rows: 36px minmax(0, 1fr);
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    .app-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    @media (min-width: 1024px) {
+      .app-body {
+        grid-template-columns: 260px minmax(0, 1fr);
+      }
+    }
+
+    .app-sidebar {
+      display: none;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-hairline);
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    @media (min-width: 1024px) {
+      .app-sidebar {
+        display: flex;
+      }
+    }
+
+    .app-workspace {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--bg-canvas);
+    }
+
+    .app-header {
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      min-width: 0;
+    }
+
+    .app-scroll {
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-width: 0;
+      min-height: 0;
+      padding: 20px 16px 96px;
+    }
+
+    @media (min-width: 640px) {
+      .app-scroll {
+        padding: 24px 24px 96px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .app-scroll {
+        padding: 24px 32px 36px;
+      }
+    }
+
+    .app-mobile-nav {
+      display: flex;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: var(--bg-titlebar);
+      border-top: 1px solid var(--border-hairline);
+      padding: 6px 8px;
+      justify-content: space-around;
+      align-items: center;
+    }
+
+    @media (min-width: 1024px) {
+      .app-mobile-nav {
+        display: none;
+      }
+    }
+
+    /* Windows-style unified titlebar (all OSes) */
+    .win-titlebar {
+      height: 36px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 14px;
+      user-select: none;
+      z-index: 40;
+    }
+
+    .win-btn {
+      width: 46px;
+      height: 35px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .win-btn:hover { background: rgba(120, 130, 145, 0.16); color: var(--text-primary); }
+    .win-btn:active { background: rgba(120, 130, 145, 0.28); }
+    .win-btn-close:hover { background: #e81123; color: #ffffff; }
+    .win-btn-close:active { background: #c50f1f; color: #ffffff; }
+
+    /* Cards & Controls */
+    .card-surface {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      min-width: 0;
+    }
+
+    .subtle-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-control);
+      min-width: 0;
+    }
+
+    .pill-switch {
+      position: relative;
+      display: inline-flex;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+      align-items: center;
+      border-radius: 9999px;
+      background: rgba(120, 130, 145, 0.38);
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      transition: background-color var(--t-fast) var(--t-spring);
+    }
+    .pill-switch[aria-checked="true"] { background: var(--accent); }
+    .pill-switch-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      transform: translateX(3px);
+      transition: transform var(--t-fast) var(--t-spring);
+    }
+    .pill-switch[aria-checked="true"] .pill-switch-thumb { transform: translateX(23px); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--bg-subtle);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 6px rgba(16, 24, 40, 0.22);
+      cursor: pointer;
+    }
+
+    .t-view { animation: t-enter 220ms var(--t-spring) both; }
+    @keyframes t-enter {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .t-press:active { transform: scale(0.98); }
+    @keyframes t-shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+      75% { transform: translateX(-3px); }
+    }
+    .t-shake { animation: t-shake 300ms ease; border-color: #e81123 !important; }
+
+    .privacy-active .sensitive-content {
+      filter: blur(8px);
+      user-select: none;
+      transition: filter 180ms ease;
+    }
+    .privacy-active .sensitive-content:hover { filter: blur(0); }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-frame">
+    <!-- Row 1: Windows-Style Unified Titlebar (Right-Aligned Controls on ALL OSes) -->
+    <header id="titlebar" class="win-titlebar">
+      <div class="pywebview-drag-region flex items-center gap-2.5 flex-1 h-full min-w-0">
+        <span class="w-4 h-4 rounded bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-2.5 h-2.5"></i>
+        </span>
+        <span class="text-xs font-semibold tracking-tight truncate">Heretic Studio</span>
+        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">v0.3.0</span>
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] ml-2 truncate">
+          <span id="titlebar-conn-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span id="titlebar-conn-text" data-i18n="app.mode_preview">스탠드얼론 프리뷰</span>
+        </span>
+      </div>
+
+      <div class="flex items-center shrink-0" role="group" aria-label="Window controls">
+        <button id="win-minimize-btn" type="button" class="win-btn" data-i18n-title="window.minimize" title="최소화" aria-label="Minimize">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2">
+            <line x1="1" y1="5" x2="9" y2="5"></line>
+          </svg>
+        </button>
+        <button id="win-maximize-btn" type="button" class="win-btn" data-i18n-title="window.maximize" title="최대화 / 복원" aria-label="Maximize or restore">
+          <svg id="win-max-icon" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2">
+            <rect x="1.5" y="1.5" width="7" height="7"></rect>
+          </svg>
+        </button>
+        <button id="win-close-btn" type="button" class="win-btn win-btn-close" data-i18n-title="window.close" title="닫기" aria-label="Close">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3">
+            <line x1="1.5" y1="1.5" x2="8.5" y2="8.5"></line>
+            <line x1="8.5" y1="1.5" x2="1.5" y2="8.5"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Row 2: Responsive CSS Grid Body -->
+    <div class="app-body">
+      <!-- Desktop Sidebar -->
+      <aside class="app-sidebar" aria-label="Primary navigation">
+        <div class="flex items-center gap-3 px-1">
+          <div class="w-9 h-9 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-bold text-sm leading-tight truncate">Heretic v2.x</div>
+            <div class="text-[11px] text-[var(--text-muted)] truncate">scarlel96-design/heretic</div>
+          </div>
+        </div>
+
+        <nav class="flex flex-col gap-1 flex-1" role="tablist" aria-orientation="vertical">
+          <button type="button" role="tab" aria-selected="true" data-nav="quick" class="nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+            <span data-i18n="nav.quick">퀵 컨트롤</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-nav="lab" class="nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left">
+            <i data-lucide="cpu" class="w-4 h-4 shrink-0"></i>
+            <span data-i18n="nav.lab">Modifier &amp; Scorer</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-nav="trials" class="nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+            <span data-i18n="nav.trials">Optuna 분석</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-nav="config" class="nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left">
+            <i data-lucide="file-code-2" class="w-4 h-4 shrink-0"></i>
+            <span data-i18n="nav.config">TOML / CLI / 로그</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-nav="ecosystem" class="nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left">
+            <i data-lucide="layers" class="w-4 h-4 shrink-0"></i>
+            <span data-i18n="nav.ecosystem">생태계 및 업데이트</span>
+          </button>
+        </nav>
+
+        <!-- Sidebar Preferences & Status -->
+        <div class="subtle-box p-3.5 space-y-3 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <label for="lang-select" class="text-[var(--text-muted)] font-medium" data-i18n="lang.label">언어</label>
+            <select id="lang-select" class="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium">
+              <option value="auto" data-i18n="lang.auto">자동 (시스템)</option>
+              <option value="ko-KR">한국어</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <label for="theme-select" class="text-[var(--text-muted)] font-medium" data-i18n="theme.label">테마</label>
+            <select id="theme-select" class="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-2 py-1 text-[11px] font-medium">
+              <option value="system" data-i18n="theme.system">시스템</option>
+              <option value="light" data-i18n="theme.light">라이트</option>
+              <option value="dark" data-i18n="theme.dark">다크</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-[var(--border-hairline)]">
+            <span data-i18n="sidebar.backend_status" class="text-[var(--text-muted)]">백엔드</span>
+            <span id="sidebar-backend-badge" class="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              <span data-i18n="sidebar.status_preview">프리뷰</span>
+            </span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[var(--text-muted)]" data-i18n="sidebar.privacy_blur">화면 보호 블러</span>
+            <button id="sidebar-privacy-toggle" type="button" role="switch" aria-checked="false" aria-label="Privacy blur" class="pill-switch">
+              <span class="pill-switch-thumb"></span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="app-workspace">
+        <div class="app-header px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-base sm:text-lg font-bold tracking-tight truncate">퀵 컨트롤</h1>
+            <p id="page-subtitle" class="text-[11px] sm:text-xs text-[var(--text-muted)] truncate">핵심 Heretic v2.x 파라미터를 한 화면에서 즉시 조정합니다.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <select id="mobile-lang-select" class="lg:hidden h-8 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-hairline)] px-2 text-[11px]" aria-label="Language">
+              <option value="auto">Auto</option>
+              <option value="ko-KR">KO</option>
+              <option value="en">EN</option>
+              <option value="ja">JA</option>
+            </select>
+            <button id="quick-theme-btn" type="button" class="t-press h-8 px-2.5 rounded-full subtle-box flex items-center gap-1.5 text-xs font-medium" aria-label="Cycle theme">
+              <i id="theme-icon" data-lucide="monitor" class="w-3.5 h-3.5"></i>
+              <span id="theme-btn-label" class="hidden sm:inline">시스템</span>
+            </button>
+            <button id="run-sim-btn" type="button" class="t-press h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-[var(--accent)] hover:opacity-95 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              <span data-i18n="header.run_sim">시뮬레이션 실행</span>
+            </button>
+          </div>
+        </div>
+
+        <main class="app-scroll">
+          <div class="w-full max-w-6xl mx-auto">
+            <!-- ==================== VIEW 1: QUICK ==================== -->
+            <section id="view-quick" role="tabpanel" class="t-view space-y-5">
+              <div class="rounded-2xl px-4 py-3 bg-[var(--accent-soft)] border border-[var(--accent)]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="info" class="w-4 h-4 text-[var(--accent)] shrink-0"></i>
+                  <span id="mode-banner-text" data-i18n="quick.banner_preview">현재 스탠드얼론 프리뷰 모드입니다. 로컬에서 gui/desktop.py를 실행하면 heretic CLI와 실시간 SSE 로그가 연결됩니다.</span>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] font-mono text-[11px] font-medium shrink-0">AGPL-3.0-or-later</span>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 card-surface p-5 sm:p-6 space-y-5">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold" data-i18n="quick.model_section">대상 모델 및 프리셋</h2>
+                    <span class="text-[11px] px-2.5 py-0.5 rounded-full subtle-box font-medium" data-i18n="quick.schema_badge">Heretic 2.x 스키마</span>
+                  </div>
+
+                  <div class="space-y-2">
+                    <label for="model-input" class="block text-xs font-semibold text-[var(--text-secondary)]" data-i18n="quick.model_label">Hugging Face 모델 ID 또는 로컬 경로</label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="model-input" type="text" value="Qwen/Qwen3-4B-Instruct-2507" class="flex-1 h-10 px-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-sm font-mono sensitive-content" />
+                      <button id="validate-model-btn" type="button" class="t-press h-10 px-4 rounded-xl subtle-box text-xs font-semibold shrink-0" data-i18n="quick.validate_btn">경로 검증</button>
+                    </div>
+                    <p id="model-validation-msg" class="text-[11px] text-[var(--text-muted)]">
+                      <button type="button" class="quick-model-chip underline hover:text-[var(--accent)]" data-model="Qwen/Qwen3-4B-Instruct-2507">Qwen3-4B-Instruct-2507</button> ·
+                      <button type="button" class="quick-model-chip underline hover:text-[var(--accent)]" data-model="meta-llama/Llama-3.1-8B-Instruct">Llama-3.1-8B</button> ·
+                      <button type="button" class="quick-model-chip underline hover:text-[var(--accent)]" data-model="google/gemma-3-4b-it">Gemma-3-4B</button>
+                    </p>
+                  </div>
+
+                  <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-[var(--text-secondary)]" data-i18n="quick.presets_label">공식 프리셋 (config.*.toml)</span>
+                      <span id="active-preset-file" class="text-[11px] font-mono text-[var(--accent)]">config.default.toml</span>
+                    </div>
+                    <div id="preset-grid" class="flex flex-wrap gap-2" role="radiogroup"></div>
+                    <p id="preset-desc" class="text-xs text-[var(--text-secondary)] subtle-box px-3.5 py-2.5 leading-relaxed"></p>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="subtle-box p-3.5 flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-semibold" data-i18n="quick.quant_title">4비트 양자화 (bnb_4bit)</div>
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.quant_desc">VRAM 사용량을 줄이는 대신 약간의 정확도 손실이 있을 수 있습니다.</div>
+                      </div>
+                      <button id="quant-toggle" type="button" role="switch" aria-checked="false" aria-label="bnb_4bit" class="pill-switch">
+                        <span class="pill-switch-thumb"></span>
+                      </button>
+                    </div>
+                    <div class="subtle-box p-3.5 flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-semibold" data-i18n="quick.modifier_title">Modifier 엔진</div>
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.modifier_desc">ARA(기본값) 또는 Abliteration</div>
+                      </div>
+                      <div class="flex p-0.5 rounded-full bg-black/5 dark:bg-white/10 shrink-0">
+                        <button type="button" data-mod="ARA" class="mod-seg px-3 py-1 rounded-full text-[11px] font-semibold">ARA</button>
+                        <button type="button" data-mod="Abliteration" class="mod-seg px-3 py-1 rounded-full text-[11px] font-semibold">Abl.</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-5">
+                  <div class="card-surface p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center justify-between">
+                      <h2 class="text-base font-bold" data-i18n="quick.summary_title">실행 요약 및 예상 리소스</h2>
+                      <span id="sim-status-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400" data-i18n="quick.status_idle">대기 중</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                      <div class="subtle-box p-3.5">
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.kpi_trials">Optuna 시행 횟수</div>
+                        <div id="kpi-trials" class="text-2xl font-bold mt-0.5">100</div>
+                      </div>
+                      <div class="subtle-box p-3.5">
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.kpi_scorers">활성 Scorer</div>
+                        <div id="kpi-scorers" class="text-2xl font-bold mt-0.5">2</div>
+                      </div>
+                      <div class="subtle-box p-3.5">
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.kpi_modifier">Modifier</div>
+                        <div id="kpi-modifier" class="text-lg font-bold mt-1 text-[var(--accent)]">ARA</div>
+                      </div>
+                      <div class="subtle-box p-3.5">
+                        <div class="text-[11px] text-[var(--text-muted)]" data-i18n="quick.kpi_eta">예상 소요 (4B/3090)</div>
+                        <div id="kpi-eta" class="text-lg font-bold mt-1">~25m</div>
+                      </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between text-xs">
+                        <span id="sim-progress-label" class="text-[var(--text-secondary)]" data-i18n="quick.progress_ready">준비 완료</span>
+                        <span id="sim-progress-pct" class="font-mono font-semibold">0%</span>
+                      </div>
+                      <div class="w-full h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sim-progressbar">
+                        <div id="sim-progress-bar" class="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style="width: 0%"></div>
+                      </div>
+                    </div>
+
+                    <div class="flex gap-2">
+                      <button type="button" data-goto="config" class="t-press flex-1 h-9 px-3 rounded-xl subtle-box text-xs font-semibold flex items-center justify-center gap-1.5">
+                        <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+                        <span data-i18n="quick.btn_view_cli">CLI / 로그 보기</span>
+                      </button>
+                      <button type="button" id="quick-copy-cmd" class="t-press flex-1 h-9 px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        <span data-i18n="quick.btn_copy_cmd">명령 복사</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="card-surface p-5 space-y-2">
+                    <div class="flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)]">
+                      <i data-lucide="shield-check" class="w-4 h-4 text-[var(--accent)]"></i>
+                      <span data-i18n="quick.compat_title">Heretic v2.x 호환성 가드</span>
+                    </div>
+                    <p class="text-xs text-[var(--text-muted)] leading-relaxed" data-i18n="quick.compat_body">
+                      Heretic v1.x 설정 키는 v2.x와 호환되지 않습니다. 이 앱은 v2.x 플러그인 스키마 기준 TOML만 검증하고 생성합니다.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ==================== VIEW 2: LAB ==================== -->
+            <section id="view-lab" role="tabpanel" class="t-view hidden space-y-5">
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div class="card-surface p-5 sm:p-6 space-y-5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup">
+                    <button type="button" data-mod="ARA" role="radio" aria-checked="true" class="mod-card t-press text-left p-4 rounded-2xl border-2 space-y-1.5">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-sm">ARA</span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">Default</span>
+                      </div>
+                      <p class="text-[11px] text-[var(--text-muted)]">Arbitrary-Rank Ablation (<code class="font-mono">ara.py</code>)</p>
+                    </button>
+                    <button type="button" data-mod="Abliteration" role="radio" aria-checked="false" class="mod-card t-press text-left p-4 rounded-2xl border-2 space-y-1.5">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-sm">Abliteration</span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-box">Classic</span>
+                      </div>
+                      <p class="text-[11px] text-[var(--text-muted)]">Directional ablation (<code class="font-mono">abliteration.py</code>)</p>
+                    </button>
+                  </div>
+
+                  <div class="space-y-4 pt-2 border-t border-[var(--border-hairline)]">
+                    <div class="space-y-1.5">
+                      <div class="flex justify-between text-xs"><label for="trials-slider" class="font-semibold">n_trials</label><span id="trials-val" class="font-mono font-bold text-[var(--accent)]">100</span></div>
+                      <input id="trials-slider" type="range" min="10" max="300" step="10" value="100" />
+                    </div>
+                    <div class="space-y-1.5">
+                      <div class="flex justify-between text-xs"><label for="batch-slider" class="font-semibold">batch_size</label><span id="batch-val" class="font-mono font-bold text-[var(--accent)]">0 (auto)</span></div>
+                      <input id="batch-slider" type="range" min="0" max="64" step="4" value="0" />
+                    </div>
+                    <div class="space-y-1.5">
+                      <div class="flex justify-between text-xs"><label for="kernel-slider" class="font-semibold">kernel_strength</label><span id="kernel-val" class="font-mono font-bold text-[var(--accent)]">0.85</span></div>
+                      <input id="kernel-slider" type="range" min="0.2" max="1.2" step="0.05" value="0.85" />
+                    </div>
+                  </div>
+
+                  <div class="subtle-box p-3.5 space-y-1.5">
+                    <label for="sys-prompt-input" class="block text-xs font-semibold">system_prompt</label>
+                    <textarea id="sys-prompt-input" rows="2" class="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-3 py-2 text-xs sensitive-content"></textarea>
+                  </div>
+                </div>
+
+                <div class="card-surface p-5 sm:p-6 space-y-4">
+                  <div class="flex items-center justify-between">
+                    <h2 class="text-base font-bold">Scorer Plugins</h2>
+                    <span id="scorer-count-pill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">2</span>
+                  </div>
+                  <div id="scorer-list" class="space-y-2.5"></div>
+                  <div class="relative h-48 w-full pt-2">
+                    <canvas id="kernel-chart"></canvas>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ==================== VIEW 3: TRIALS ==================== -->
+            <section id="view-trials" role="tabpanel" class="t-view hidden space-y-5">
+              <div class="card-surface p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h2 class="text-base font-bold">Optuna TPE Pareto Frontier (Preview)</h2>
+                  <div class="flex gap-2">
+                    <button id="reroll-trials-btn" type="button" class="t-press h-8 px-3 rounded-full subtle-box text-xs font-semibold" data-i18n="actions.refresh">새로고침</button>
+                    <button id="download-manifest-btn" type="button" class="t-press h-8 px-3 rounded-full bg-[var(--accent)] text-white text-xs font-semibold">reproduce.json</button>
+                  </div>
+                </div>
+                <div class="relative h-72 w-full">
+                  <canvas id="pareto-chart"></canvas>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 card-surface p-5 overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
+                        <th class="py-2 pr-3">Trial</th>
+                        <th class="py-2 px-2">Target ↓</th>
+                        <th class="py-2 px-2">KL Divergence ↓</th>
+                        <th class="py-2 pl-2 text-right">#</th>
+                      </tr>
+                    </thead>
+                    <tbody id="trial-table-body"></tbody>
+                  </table>
+                </div>
+                <div class="lg:col-span-5 card-surface p-5 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold">reproduce.json</h3>
+                    <span id="selected-trial-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">#--</span>
+                  </div>
+                  <pre id="manifest-preview" class="subtle-box p-3 text-[11px] font-mono overflow-x-auto max-h-60 leading-relaxed sensitive-content"></pre>
+                </div>
+              </div>
+            </section>
+
+            <!-- ==================== VIEW 4: CONFIG / CLI / LOGS ==================== -->
+            <section id="view-config" role="tabpanel" class="t-view hidden space-y-5">
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 card-surface p-5 sm:p-6 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold">config.toml (Heretic v2.x)</h2>
+                    <div class="flex gap-2">
+                      <button id="copy-toml-btn" type="button" class="t-press h-8 px-3 rounded-full subtle-box text-xs font-semibold" data-i18n="actions.copy">복사</button>
+                      <button id="download-toml-btn" type="button" class="t-press h-8 px-3 rounded-full bg-[var(--accent)] text-white text-xs font-semibold" data-i18n="actions.save">저장</button>
+                    </div>
+                  </div>
+                  <pre id="toml-output" class="subtle-box p-4 text-xs font-mono overflow-x-auto max-h-[340px] leading-relaxed sensitive-content"></pre>
+                  <div id="v2-warnings-box" class="hidden rounded-xl px-3.5 py-2.5 bg-amber-500/12 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 space-y-1"></div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-5">
+                  <div class="card-surface p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <h2 class="text-base font-bold">CLI</h2>
+                      <button id="copy-cli-btn" type="button" class="t-press h-8 px-3 rounded-full subtle-box text-xs font-semibold" data-i18n="actions.copy">복사</button>
+                    </div>
+                    <pre id="cli-output" class="p-3 rounded-xl bg-[#0d1117] text-[#e6edf3] text-xs font-mono overflow-x-auto"></pre>
+                    <code class="block p-2 rounded-lg bg-[var(--bg-subtle)] font-mono text-[11px] select-all">pip install -U heretic-llm</code>
+                  </div>
+
+                  <div class="card-surface p-5 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <h3 class="text-sm font-bold">Logs (SSE / Preview)</h3>
+                      <div class="flex gap-1.5">
+                        <button id="dryrun-btn" type="button" class="t-press h-7 px-2.5 rounded-full subtle-box text-[11px] font-semibold" data-i18n="actions.dryrun">드라이런</button>
+                        <button id="clear-logs-btn" type="button" class="t-press h-7 px-2.5 rounded-full subtle-box text-[11px]" data-i18n="actions.clear">지우기</button>
+                      </div>
+                    </div>
+                    <pre id="log-console" class="p-3 rounded-xl bg-[#0d1117] text-[#b9c4d4] text-[11px] font-mono overflow-y-auto h-40 leading-relaxed whitespace-pre-wrap">[READY] Heretic Studio v0.3.0</pre>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ==================== VIEW 5: ECOSYSTEM & UPDATES ==================== -->
+            <section id="view-ecosystem" role="tabpanel" class="t-view hidden space-y-5">
+              <!-- 3-Column Release Sync Panel -->
+              <div class="card-surface p-5 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 class="text-base font-bold" data-i18n="updates.title">업데이트 및 업스트림 동기화</h2>
+                    <p class="text-xs text-[var(--text-muted)]" data-i18n="updates.desc">원격 코드를 자동 실행하지 않고 HTTPS GitHub Releases에서 최신 버전을 안전하게 확인합니다.</p>
+                  </div>
+                  <button id="check-updates-btn" type="button" class="t-press h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold flex items-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    <span data-i18n="updates.check_btn">업데이트 확인</span>
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div class="subtle-box p-4 space-y-1.5">
+                    <div class="font-bold" data-i18n="updates.col_studio">Studio GUI 릴리스</div>
+                    <div id="upd-app-ver" class="text-lg font-mono font-bold text-[var(--accent)]">v0.3.0</div>
+                    <div class="text-[11px] text-[var(--text-muted)] font-mono">scarlel96-design/heretic</div>
+                    <div id="upd-app-msg" class="text-[11px] text-[var(--text-secondary)]" data-i18n="updates.unverified">미확인</div>
+                  </div>
+                  <div class="subtle-box p-4 space-y-1.5">
+                    <div class="font-bold" data-i18n="updates.col_local_cli">로컬 heretic CLI</div>
+                    <div id="upd-cli-ver" class="text-lg font-mono font-bold" data-i18n="updates.not_installed">미설치</div>
+                    <div class="text-[11px] text-[var(--text-muted)] font-mono">heretic-llm</div>
+                    <div id="upd-cli-msg" class="text-[11px] text-[var(--text-secondary)]">localhost backend</div>
+                  </div>
+                  <div class="subtle-box p-4 space-y-1.5">
+                    <div class="font-bold" data-i18n="updates.col_upstream">업스트림 p-e-w/heretic</div>
+                    <div id="upd-up-ver" class="text-lg font-mono font-bold" data-i18n="updates.unverified">미확인</div>
+                    <div class="text-[11px] text-[var(--text-muted)] font-mono">p-e-w/heretic</div>
+                    <div id="upd-up-msg" class="text-[11px] text-[var(--text-secondary)]" data-i18n="updates.unverified">미확인</div>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="text-xs font-semibold text-[var(--text-secondary)]" data-i18n="updates.manual_title">수동 안전 업데이트 명령</div>
+                  <div class="p-3 rounded-xl bg-[#0d1117] text-[#e6edf3] text-[11px] font-mono overflow-x-auto space-y-1">
+                    <div>git checkout feat/heretic-studio-gui &amp;&amp; git pull origin feat/heretic-studio-gui</div>
+                    <div>pip install --upgrade heretic-llm</div>
+                    <div>git fetch upstream &amp;&amp; git merge upstream/master  # review breaking changes first</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="card-surface p-5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-sm font-bold" data-i18n="ecosystem.backend_title">로컬 백엔드 브리지</h2>
+                      <p class="text-[11px] text-[var(--text-muted)]" data-i18n="ecosystem.backend_sub">FastAPI · 127.0.0.1 전용 · shell=False</p>
+                    </div>
+                    <button id="probe-backend-btn" type="button" class="t-press h-8 px-3 rounded-full subtle-box text-[11px] font-semibold" data-i18n="ecosystem.probe_btn">연결 확인</button>
+                  </div>
+                  <div id="env-details" class="subtle-box p-3 text-[11px] font-mono text-[var(--text-secondary)] leading-relaxed">
+                    Standalone Preview (127.0.0.1)
+                  </div>
+                </div>
+
+                <div class="card-surface p-5 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 class="text-sm font-bold" data-i18n="ecosystem.blood_title">anomalyco/blood CLI</h2>
+                      <p class="text-[11px] text-[var(--text-muted)]" data-i18n="ecosystem.blood_sub">로그 및 매니페스트 보조 도구</p>
+                    </div>
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400">Pre-Alpha</span>
+                  </div>
+                  <p class="text-xs text-[var(--text-secondary)] leading-relaxed" data-i18n="ecosystem.blood_desc"></p>
+                  <div class="p-3 rounded-xl bg-[#0d1117] text-[#e6edf3] text-[11px] font-mono overflow-x-auto">
+                    <div>bjq '.trials | sort_by(.kl_divergence)' reproduce.json</div>
+                    <div>bgrep "KL divergence" heretic_run.log</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-surface p-5 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                  <h2 class="text-base font-bold" data-i18n="ecosystem.tokens_title">디자인 토큰 및 표준</h2>
+                  <label class="flex items-center gap-2 text-xs cursor-pointer">
+                    <span data-i18n="ecosystem.reduce_motion">모션 최소화</span>
+                    <button id="reduce-motion-toggle" type="button" role="switch" aria-checked="false" aria-label="Reduce motion" class="pill-switch">
+                      <span class="pill-switch-thumb"></span>
+                    </button>
+                  </label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div class="subtle-box p-4 space-y-1"><div class="font-bold text-[var(--accent)]">UI UX Pro Max</div><p class="text-[var(--text-muted)]">High-contrast tokens, non-color badges, accessible reflow.</p></div>
+                  <div class="subtle-box p-4 space-y-1"><div class="font-bold text-[var(--accent)]">Transitions.dev</div><p class="text-[var(--text-muted)]">Semantic motion easing, error shake, reduced-motion guard.</p></div>
+                  <div class="subtle-box p-4 space-y-1"><div class="font-bold text-[var(--accent)]">Open UI</div><p class="text-[var(--text-muted)]">Standard tablist, radiogroup, switch ARIA semantics.</p></div>
+                  <div class="subtle-box p-4 space-y-1"><div class="font-bold text-[var(--accent)]">Desktop Shell</div><p class="text-[var(--text-muted)]">Unified right-aligned window controls and privacy blur.</p></div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="app-mobile-nav" aria-label="Mobile navigation">
+    <button type="button" data-nav="quick" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span data-i18n="nav_short.quick">퀵</span>
+    </button>
+    <button type="button" data-nav="lab" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="cpu" class="w-4 h-4"></i><span data-i18n="nav_short.lab">엔진</span>
+    </button>
+    <button type="button" data-nav="trials" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="activity" class="w-4 h-4"></i><span data-i18n="nav_short.trials">분석</span>
+    </button>
+    <button type="button" data-nav="config" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="file-code-2" class="w-4 h-4"></i><span data-i18n="nav_short.config">TOML</span>
+    </button>
+    <button type="button" data-nav="ecosystem" class="nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="layers" class="w-4 h-4"></i><span data-i18n="nav_short.ecosystem">업데이트</span>
+    </button>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toast" role="status" aria-live="polite" class="fixed top-12 right-4 z-50 hidden items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-semibold shadow-xl">
+    <span id="toast-msg">OK</span>
+  </div>
+
+  <script>
+    const APP_VERSION = '0.3.0';
+
+    // Embedded locale dictionaries matching gui/locales/*.json verbatim for standalone Canvas/offline safety
+    const LOCALES = {
+      'ko-KR': {
+        'app.mode_preview': '스탠드얼론 프리뷰',
+        'app.mode_connected': '백엔드 연결됨 ({accel})',
+        'window.minimize': '최소화',
+        'window.maximize': '최대화 / 복원',
+        'window.close': '닫기',
+        'nav.quick': '퀵 컨트롤',
+        'nav.lab': 'Modifier & Scorer',
+        'nav.trials': 'Optuna 분석',
+        'nav.config': 'TOML / CLI / 로그',
+        'nav.ecosystem': '생태계 및 업데이트',
+        'nav_short.quick': '퀵',
+        'nav_short.lab': '엔진',
+        'nav_short.trials': '분석',
+        'nav_short.config': 'TOML',
+        'nav_short.ecosystem': '업데이트',
+        'header.quick_title': '퀵 컨트롤',
+        'header.quick_sub': '핵심 Heretic v2.x 파라미터를 한 화면에서 즉시 조정합니다.',
+        'header.lab_title': 'Modifier & Scorer 랩',
+        'header.lab_sub': 'ARA / Abliteration 엔진과 평가기 플러그인을 구성합니다.',
+        'header.trials_title': 'Optuna 분석 및 재현',
+        'header.trials_sub': '파레토 프론티어 미리보기와 reproduce.json 매니페스트를 관리합니다.',
+        'header.config_title': 'TOML / CLI / 로그',
+        'header.config_sub': 'Heretic v2.x config.toml 생성 및 실행 로그를 확인합니다.',
+        'header.ecosystem_title': '생태계 및 업데이트',
+        'header.ecosystem_sub': '버전 동기화, 로컬 백엔드 상태, 엔지니어링 표준을 확인합니다.',
+        'header.run_sim': '시뮬레이션 실행',
+        'theme.light': '라이트',
+        'theme.dark': '다크',
+        'theme.system': '시스템',
+        'theme.label': '테마',
+        'lang.auto': '자동 (시스템)',
+        'lang.label': '언어',
+        'sidebar.backend_status': '백엔드',
+        'sidebar.privacy_blur': '화면 보호 블러',
+        'sidebar.status_preview': '프리뷰',
+        'sidebar.status_connected': '연결됨',
+        'quick.banner_preview': '현재 스탠드얼론 프리뷰 모드입니다. 로컬에서 gui/desktop.py를 실행하면 heretic CLI와 실시간 SSE 로그가 연결됩니다.',
+        'quick.model_section': '대상 모델 및 프리셋',
+        'quick.schema_badge': 'Heretic 2.x 스키마',
+        'quick.model_label': 'Hugging Face 모델 ID 또는 로컬 경로',
+        'quick.validate_btn': '경로 검증',
+        'quick.presets_label': '공식 프리셋 (config.*.toml)',
+        'quick.quant_title': '4비트 양자화 (bnb_4bit)',
+        'quick.quant_desc': 'VRAM 사용량을 줄이는 대신 약간의 정확도 손실이 있을 수 있습니다.',
+        'quick.modifier_title': 'Modifier 엔진',
+        'quick.modifier_desc': 'ARA(기본값) 또는 Abliteration',
+        'quick.summary_title': '실행 요약 및 예상 리소스',
+        'quick.status_idle': '대기 중',
+        'quick.status_running': '실행 중 (데모)',
+        'quick.status_done': '완료 (데모)',
+        'quick.kpi_trials': 'Optuna 시행 횟수',
+        'quick.kpi_scorers': '활성 Scorer',
+        'quick.kpi_modifier': 'Modifier',
+        'quick.kpi_eta': '예상 소요 (4B/3090)',
+        'quick.progress_ready': '준비 완료',
+        'quick.btn_view_cli': 'CLI / 로그 보기',
+        'quick.btn_copy_cmd': '명령 복사',
+        'quick.compat_title': 'Heretic v2.x 호환성 가드',
+        'quick.compat_body': 'Heretic v1.x 설정 키는 v2.x와 호환되지 않습니다. 이 앱은 v2.x 플러그인 스키마 기준 TOML만 검증하고 생성합니다.',
+        'updates.title': '업데이트 및 업스트림 동기화',
+        'updates.desc': '원격 코드를 자동 실행하지 않고 HTTPS GitHub Releases에서 최신 버전을 안전하게 확인합니다.',
+        'updates.check_btn': '업데이트 확인',
+        'updates.col_studio': 'Studio GUI 릴리스',
+        'updates.col_local_cli': '로컬 heretic CLI',
+        'updates.col_upstream': '업스트림 p-e-w/heretic',
+        'updates.not_installed': '미설치',
+        'updates.unverified': '미확인',
+        'updates.manual_title': '수동 안전 업데이트 명령',
+        'ecosystem.backend_title': '로컬 백엔드 브리지',
+        'ecosystem.backend_sub': 'FastAPI · 127.0.0.1 전용 · shell=False',
+        'ecosystem.probe_btn': '연결 확인',
+        'ecosystem.blood_title': 'anomalyco/blood CLI',
+        'ecosystem.blood_sub': '로그 및 매니페스트 보조 도구',
+        'ecosystem.blood_desc': 'ML과 보안 코어는 Python/PyTorch 및 감사 완료된 cryptography로 유지하고, 순수 Blood CLI 도구(bjq, bgrep)만 고속 조회 보조로 선택 연동합니다.',
+        'ecosystem.tokens_title': '디자인 토큰 및 표준',
+        'ecosystem.reduce_motion': '모션 최소화',
+        'actions.copy': '복사',
+        'actions.save': '저장',
+        'actions.refresh': '새로고침',
+        'actions.dryrun': '드라이런',
+        'actions.clear': '지우기',
+        'actions.copied': '{item} 복사 완료',
+        'actions.saved': '{item} 저장 완료'
+      },
+      'en': {
+        'app.mode_preview': 'Standalone Preview',
+        'app.mode_connected': 'Backend Connected ({accel})',
+        'window.minimize': 'Minimize',
+        'window.maximize': 'Maximize / Restore',
+        'window.close': 'Close',
+        'nav.quick': 'Quick Controls',
+        'nav.lab': 'Modifier & Scorer',
+        'nav.trials': 'Optuna Analytics',
+        'nav.config': 'TOML / CLI / Logs',
+        'nav.ecosystem': 'Ecosystem & Updates',
+        'nav_short.quick': 'Quick',
+        'nav_short.lab': 'Engine',
+        'nav_short.trials': 'Trials',
+        'nav_short.config': 'TOML',
+        'nav_short.ecosystem': 'Updates',
+        'header.quick_title': 'Quick Controls',
+        'header.quick_sub': 'Adjust core Heretic v2.x parameters on one screen.',
+        'header.lab_title': 'Modifier & Scorer Lab',
+        'header.lab_sub': 'Configure ARA / Abliteration and scorer plugins.',
+        'header.trials_title': 'Optuna Analytics & Repro',
+        'header.trials_sub': 'Pareto frontier preview and reproduce.json manifest.',
+        'header.config_title': 'TOML / CLI / Logs',
+        'header.config_sub': 'Generate Heretic v2.x config.toml and stream logs.',
+        'header.ecosystem_title': 'Ecosystem & Updates',
+        'header.ecosystem_sub': 'Version sync, local backend health, and standards.',
+        'header.run_sim': 'Run Simulation',
+        'theme.light': 'Light',
+        'theme.dark': 'Dark',
+        'theme.system': 'System',
+        'theme.label': 'Theme',
+        'lang.auto': 'Auto (System)',
+        'lang.label': 'Language',
+        'sidebar.backend_status': 'Backend',
+        'sidebar.privacy_blur': 'Privacy Blur',
+        'sidebar.status_preview': 'Preview',
+        'sidebar.status_connected': 'Connected',
+        'quick.banner_preview': 'Running in standalone preview mode. Launch gui/desktop.py locally to connect the heretic CLI and live SSE logs.',
+        'quick.model_section': 'Target Model & Preset',
+        'quick.schema_badge': 'Heretic 2.x Schema',
+        'quick.model_label': 'Hugging Face Model ID or Local Path',
+        'quick.validate_btn': 'Validate',
+        'quick.presets_label': 'Official Presets (config.*.toml)',
+        'quick.quant_title': '4-bit Quantization (bnb_4bit)',
+        'quick.quant_desc': 'Lower VRAM usage with minor accuracy trade-off',
+        'quick.modifier_title': 'Modifier Engine',
+        'quick.modifier_desc': 'ARA (default) or Abliteration',
+        'quick.summary_title': 'Run Summary & Estimate',
+        'quick.status_idle': 'Idle',
+        'quick.status_running': 'Running (Demo)',
+        'quick.status_done': 'Done (Demo)',
+        'quick.kpi_trials': 'Optuna Trials',
+        'quick.kpi_scorers': 'Active Scorers',
+        'quick.kpi_modifier': 'Modifier',
+        'quick.kpi_eta': 'Est. Time (4B/3090)',
+        'quick.progress_ready': 'Ready',
+        'quick.btn_view_cli': 'CLI / Logs',
+        'quick.btn_copy_cmd': 'Copy Command',
+        'quick.compat_title': 'Heretic v2.x Compatibility Guard',
+        'quick.compat_body': 'Heretic v1.x configuration keys are incompatible with v2.x. This studio validates and generates v2.x plugin schema TOML only.',
+        'updates.title': 'Updates & Upstream Sync',
+        'updates.desc': 'Checks GitHub Releases safely over HTTPS without executing remote code.',
+        'updates.check_btn': 'Check Updates',
+        'updates.col_studio': 'Studio GUI Release',
+        'updates.col_local_cli': 'Local heretic CLI',
+        'updates.col_upstream': 'Upstream p-e-w/heretic',
+        'updates.not_installed': 'Not installed',
+        'updates.unverified': 'Not checked',
+        'updates.manual_title': 'Guided Manual Update Commands',
+        'ecosystem.backend_title': 'Local Backend Bridge',
+        'ecosystem.backend_sub': 'FastAPI · 127.0.0.1 only · no shell=True',
+        'ecosystem.probe_btn': 'Check Connection',
+        'ecosystem.blood_title': 'anomalyco/blood CLI',
+        'ecosystem.blood_sub': 'Optional log & manifest utilities',
+        'ecosystem.blood_desc': 'ML and security run on Python/PyTorch and audited cryptography. Standalone Blood CLI tools (bjq, bgrep) are optional helpers for fast inspection.',
+        'ecosystem.tokens_title': 'Design Tokens & Standards',
+        'ecosystem.reduce_motion': 'Reduce Motion',
+        'actions.copy': 'Copy',
+        'actions.save': 'Save',
+        'actions.refresh': 'Refresh',
+        'actions.dryrun': 'Dry Run',
+        'actions.clear': 'Clear',
+        'actions.copied': '{item} copied',
+        'actions.saved': '{item} saved'
+      },
+      'ja': {
+        'app.mode_preview': 'スタンドアロンプレビュー',
+        'app.mode_connected': 'バックエンド接続済み ({accel})',
+        'window.minimize': '最小化',
+        'window.maximize': '最大化 / 元に戻す',
+        'window.close': '閉じる',
+        'nav.quick': 'クイック設定',
+        'nav.lab': 'Modifier & Scorer',
+        'nav.trials': 'Optuna 分析',
+        'nav.config': 'TOML / CLI / ログ',
+        'nav.ecosystem': 'エコシステムと更新',
+        'nav_short.quick': 'クイック',
+        'nav_short.lab': 'エンジン',
+        'nav_short.trials': '分析',
+        'nav_short.config': 'TOML',
+        'nav_short.ecosystem': '更新',
+        'header.quick_title': 'クイック設定',
+        'header.quick_sub': '主要な Heretic v2.x パラメータを1画面で調整します。',
+        'header.lab_title': 'Modifier & Scorer ラボ',
+        'header.lab_sub': 'ARA / Abliteration と評価プラグインを設定します。',
+        'header.trials_title': 'Optuna 分析と再現',
+        'header.trials_sub': 'パレートフロンティア確認と reproduce.json マニフェスト管理。',
+        'header.config_title': 'TOML / CLI / ログ',
+        'header.config_sub': 'Heretic v2.x config.toml 生成と実行ログ表示。',
+        'header.ecosystem_title': 'エコシステムと更新',
+        'header.ecosystem_sub': 'バージョン確認、ローカルバックエンド状態、標準仕様。',
+        'header.run_sim': 'シミュレーション実行',
+        'theme.light': 'ライト',
+        'theme.dark': 'ダーク',
+        'theme.system': 'システム',
+        'theme.label': 'テーマ',
+        'lang.auto': '自動 (システム)',
+        'lang.label': '言語',
+        'sidebar.backend_status': 'バックエンド',
+        'sidebar.privacy_blur': 'プライバシーぼかし',
+        'sidebar.status_preview': 'プレビュー',
+        'sidebar.status_connected': '接続済み',
+        'quick.banner_preview': '現在はスタンドアロンプレビューです。ローカルで gui/desktop.py を起動すると heretic CLI と SSE ログに接続できます。',
+        'quick.model_section': '対象モデルとプリセット',
+        'quick.schema_badge': 'Heretic 2.x スキーマ',
+        'quick.model_label': 'Hugging Face モデル ID またはローカルパス',
+        'quick.validate_btn': 'パス検証',
+        'quick.presets_label': '公式プリセット (config.*.toml)',
+        'quick.quant_title': '4ビット量子化 (bnb_4bit)',
+        'quick.quant_desc': 'VRAM 使用量を削減します（若干の精度低下あり）',
+        'quick.modifier_title': 'Modifier エンジン',
+        'quick.modifier_desc': 'ARA (既定) または Abliteration',
+        'quick.summary_title': '実行サマリーと見積もり',
+        'quick.status_idle': '待機中',
+        'quick.status_running': '実行中 (デモ)',
+        'quick.status_done': '完了 (デモ)',
+        'quick.kpi_trials': 'Optuna 試行回数',
+        'quick.kpi_scorers': '有効 Scorer',
+        'quick.kpi_modifier': 'Modifier',
+        'quick.kpi_eta': '予想時間 (4B/3090)',
+        'quick.progress_ready': '準備完了',
+        'quick.btn_view_cli': 'CLI / ログ',
+        'quick.btn_copy_cmd': 'コマンドコピー',
+        'quick.compat_title': 'Heretic v2.x 互換性ガード',
+        'quick.compat_body': 'Heretic v1.x の設定キーは v2.x と互換性がありません。v2.x スキーマ準拠の TOML のみ生成します。',
+        'updates.title': '更新と上流同期',
+        'updates.desc': 'リモートコードを自動実行せず、HTTPS で GitHub Releases を安全に確認します。',
+        'updates.check_btn': '更新を確認',
+        'updates.col_studio': 'Studio GUI リリース',
+        'updates.col_local_cli': 'ローカル heretic CLI',
+        'updates.col_upstream': '上流 p-e-w/heretic',
+        'updates.not_installed': '未インストール',
+        'updates.unverified': '未確認',
+        'updates.manual_title': '手動安全更新コマンド',
+        'ecosystem.backend_title': 'ローカルバックエンド',
+        'ecosystem.backend_sub': 'FastAPI · 127.0.0.1 専用 · shell=False',
+        'ecosystem.probe_btn': '接続確認',
+        'ecosystem.blood_title': 'anomalyco/blood CLI',
+        'ecosystem.blood_sub': 'ログ・マニフェスト補助ツール',
+        'ecosystem.blood_desc': 'ML とセキュリティは Python/PyTorch と監査済み cryptography を使用し、Blood CLI (bjq, bgrep) は任意の高速検索補助として利用します。',
+        'ecosystem.tokens_title': 'デザイントークンと標準',
+        'ecosystem.reduce_motion': 'モーション軽減',
+        'actions.copy': 'コピー',
+        'actions.save': '保存',
+        'actions.refresh': '更新',
+        'actions.dryrun': 'ドライラン',
+        'actions.clear': '消去',
+        'actions.copied': '{item} をコピーしました',
+        'actions.saved': '{item} を保存しました'
+      }
+    };
+
+    const PRESETS = [
+      { id: 'default', label: 'default', file: 'config.default.toml', desc: 'Refusal suppression / censorship removal (default).', scorers: ['BERTClassifier', 'KLDivergence'] },
+      { id: 'noslop', label: 'noslop', file: 'config.noslop.toml', desc: 'Reduce repetitive AI slop expressions.', scorers: ['KeywordRate', 'KLDivergence'] },
+      { id: 'nohumor', label: 'nohumor', file: 'config.nohumor.toml', desc: 'Reduce excessive humor for direct tone.', scorers: ['BERTClassifier', 'KLDivergence'] },
+      { id: 'nosyco', label: 'nosyco', file: 'config.nosyco.toml', desc: 'Reduce sycophancy / overly agreeable behavior.', scorers: ['BERTClassifier', 'KLDivergence'] },
+      { id: 'emotions', label: 'emotions', file: 'config.emotions.toml', desc: 'Alter emotional alignment using BERTClassifier.', scorers: ['BERTClassifier', 'KLDivergence'] },
+      { id: 'terse', label: 'terse', file: 'config.terse.toml', desc: 'Shorten response length with ResponseLength scorer.', scorers: ['ResponseLength', 'KLDivergence'] },
+      { id: 'classifier', label: 'classifier', file: 'config.classifier.toml', desc: 'Generic BERTClassifier scorer template.', scorers: ['BERTClassifier', 'KLDivergence'] },
+      { id: 'piqa', label: 'piqa', file: 'config.piqa.toml', desc: 'Preserve PIQA benchmark score.', scorers: ['BenchmarkScore', 'KLDivergence'] }
+    ];
+
+    const SCORERS = [
+      { id: 'BERTClassifier', file: 'bert_classifier.py' },
+      { id: 'KeywordRate', file: 'keyword_rate.py' },
+      { id: 'KLDivergence', file: 'kl_divergence.py' },
+      { id: 'ResponseLength', file: 'response_length.py' },
+      { id: 'BenchmarkScore', file: 'benchmark_score.py' }
+    ];
+
+    const VIEW_ORDER = ['quick', 'lab', 'trials', 'config', 'ecosystem'];
+    const V1_KEYS = ['good_prompts', 'bad_prompts', 'abliteration_method', 'direction_index', 'max_weight', 'min_weight', 'refusal_markers'];
+    const mqlDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    const state = {
+      view: 'quick',
+      model: 'Qwen/Qwen3-4B-Instruct-2507',
+      presetId: 'default',
+      quantBnb4: false,
+      modifier: 'ARA',
+      nTrials: 100,
+      batchSize: 0,
+      kernelStrength: 0.85,
+      systemPrompt: '',
+      activeScorers: new Set(['BERTClassifier', 'KLDivergence']),
+      privacyBlur: false,
+      reduceMotion: false,
+      themePref: 'system', // 'light' | 'dark' | 'system'
+      langPref: 'auto',    // 'auto' | 'ko-KR' | 'en' | 'ja'
+      trials: [],
+      selectedTrialId: null,
+      backendConnected: false,
+      maximized: false
+    };
+
+    let kernelChart = null, paretoChart = null, simInterval = null, toastTimer = null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function escapeTomlString(s) {
+      return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t');
+    }
+
+    function resolveLang() {
+      if (state.langPref !== 'auto' && LOCALES[state.langPref]) return state.langPref;
+      const nav = (navigator.language || 'ko-KR').toLowerCase();
+      if (nav.startsWith('ja')) return 'ja';
+      if (nav.startsWith('en')) return 'en';
+      return 'ko-KR';
+    }
+
+    function t(key, vars = {}) {
+      const lang = resolveLang();
+      let str = (LOCALES[lang] && LOCALES[lang][key]) || LOCALES['en'][key] || key;
+      Object.entries(vars).forEach(([k, v]) => { str = str.replace(`{${k}}`, String(v)); });
+      return str;
+    }
+
+    function isDarkActive() {
+      if (state.themePref === 'dark') return true;
+      if (state.themePref === 'light') return false;
+      return Boolean(mqlDark && mqlDark.matches);
+    }
+
+    function loadPrefs() {
+      try {
+        const th = localStorage.getItem('heretic_studio_theme');
+        if (th === 'light' || th === 'dark' || th === 'system') state.themePref = th;
+        const lg = localStorage.getItem('heretic_studio_lang');
+        if (lg === 'auto' || LOCALES[lg]) state.langPref = lg;
+      } catch (e) {}
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem('heretic_studio_theme', state.themePref);
+        localStorage.setItem('heretic_studio_lang', state.langPref);
+      } catch (e) {}
+    }
+
+    function applyI18n() {
+      const lang = resolveLang();
+      document.documentElement.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        el.title = t(el.dataset.i18nTitle);
+      });
+      document.getElementById('lang-select').value = state.langPref;
+      document.getElementById('mobile-lang-select').value = state.langPref;
+      document.getElementById('theme-select').value = state.themePref;
+      document.getElementById('theme-btn-label').textContent = t('theme.' + state.themePref);
+      document.getElementById('page-title').textContent = t('header.' + state.view + '_title');
+      document.getElementById('page-subtitle').textContent = t('header.' + state.view + '_sub');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('flex'); }, 2200);
+    }
+
+    function copyText(text, item) {
+      const fb = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        showToast(t('actions.copied', { item }));
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(t('actions.copied', { item }))).catch(fb);
+      } else fb();
+    }
+
+    function downloadFile(name, content, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(t('actions.saved', { item: name }));
+    }
+
+    function buildToml() {
+      const scorersArr = Array.from(state.activeScorers).map(s => `"${escapeTomlString(s)}"`).join(', ');
+      const lines = [
+        `# Heretic Studio v${APP_VERSION} (Heretic v2.x schema)`,
+        `# Note: Heretic 1.x config files are NOT compatible with 2.x.`,
+        ``,
+        `model = "${escapeTomlString(state.model.trim() || 'Qwen/Qwen3-4B-Instruct-2507')}"`,
+        `quantization = "${state.quantBnb4 ? 'bnb_4bit' : 'none'}"`,
+        `batch_size = ${state.batchSize}`,
+        `n_trials = ${state.nTrials}`,
+        ``,
+        `modifiers = ["${state.modifier}"]`,
+        `scorers = [${scorersArr}]`,
+      ];
+      if (state.systemPrompt.trim()) lines.push(`system_prompt = "${escapeTomlString(state.systemPrompt.trim())}"`);
+      lines.push('', `[modifier.${state.modifier}]`);
+      if (state.modifier === 'ARA') lines.push(`rank_scale = ${state.kernelStrength.toFixed(2)}`);
+      else { lines.push(`ablation_weight_scale = ${state.kernelStrength.toFixed(2)}`); lines.push('norm_preservation = true'); }
+      state.activeScorers.forEach(s => lines.push('', `[scorer.${s}]`, 'enabled = true'));
+      return lines.join('\n');
+    }
+
+    function buildCliCommand() {
+      const m = state.model.trim() || 'Qwen/Qwen3-4B-Instruct-2507';
+      const parts = [`HERETIC_CONFIG_FILE=config.toml heretic "${m}"`, `  --n-trials ${state.nTrials}`];
+      if (state.quantBnb4) parts.push('  --quantization bnb_4bit');
+      if (state.batchSize > 0) parts.push(`  --batch-size ${state.batchSize}`);
+      return parts.join(' \\\n');
+    }
+
+    function generateDemoTrials() {
+      state.trials = Array.from({ length: 24 }, (_, i) => {
+        const k = (i + 1) / 24;
+        return {
+          id: Math.max(1, Math.round((i + 1) * (state.nTrials / 24))),
+          target: Math.max(0.03, +(0.65 * Math.pow(1 - k, 1.35) + (Math.random() * 0.12 - 0.04)).toFixed(3)),
+          kl: Math.max(0.04, +(0.08 + 0.50 * Math.pow(k, 1.65) + (Math.random() * 0.14 - 0.05)).toFixed(3))
+        };
+      }).sort((a, b) => (a.target + a.kl) - (b.target + b.kl));
+      state.selectedTrialId = state.trials[0].id;
+    }
+
+    function buildManifest() {
+      const sel = state.trials.find(x => x.id === state.selectedTrialId) || state.trials[0];
+      return JSON.stringify({
+        schema_version: 'heretic-v2',
+        studio_version: APP_VERSION,
+        model: state.model.trim(),
+        quantization: state.quantBnb4 ? 'bnb_4bit' : 'none',
+        modifier: state.modifier,
+        scorers: Array.from(state.activeScorers),
+        selected_trial: sel || null
+      }, null, 2);
+    }
+
+    function validateModelInput() {
+      const input = document.getElementById('model-input');
+      const v = input.value.trim();
+      if (!v || /[\n\r\0;&|`$]/.test(v) || (!v.includes('/') && !v.startsWith('.'))) {
+        input.classList.remove('t-shake'); void input.offsetWidth; input.classList.add('t-shake');
+        return false;
+      }
+      state.model = v;
+      return true;
+    }
+
+    async function handleWindowControl(action) {
+      const api = window.pywebview && window.pywebview.api;
+      if (api && typeof api[action] === 'function') {
+        try {
+          const r = await api[action]();
+          if (action === 'toggle_maximize') {
+            state.maximized = Boolean(r);
+            document.getElementById('win-max-icon').innerHTML = state.maximized
+              ? '<rect x="2.5" y="1" width="6.5" height="6.5"></rect><path d="M1 3.5v5.5h5.5"></path>'
+              : '<rect x="1.5" y="1.5" width="7" height="7"></rect>';
+          }
+          return;
+        } catch (e) {}
+      }
+      showToast(`Desktop launcher: ${action}`);
+    }
+
+    async function probeBackend(manual = false) {
+      const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+      if (!isLocal && !manual) return;
+      if (!isLocal && manual) {
+        showToast('Launch gui/desktop.py for 127.0.0.1 backend');
+        return;
+      }
+      try {
+        const r = await fetch('/api/health');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        state.backendConnected = true;
+        document.getElementById('titlebar-conn-dot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        document.getElementById('titlebar-conn-text').textContent = t('app.mode_connected', { accel: d.accelerator });
+        document.getElementById('sidebar-backend-badge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>${esc(t('sidebar.status_connected'))}</span>`;
+        document.getElementById('env-details').textContent = `Python ${d.python_version} | PyTorch: ${d.torch_version || 'N/A'} | ${d.accelerator}`;
+      } catch (e) {
+        state.backendConnected = false;
+      }
+    }
+
+    async function checkUpdates() {
+      if (!state.backendConnected) {
+        document.getElementById('upd-app-msg').textContent = 'Connect local backend for live GitHub Releases check.';
+        document.getElementById('upd-up-msg').textContent = 'Use manual git/pip commands below.';
+        return;
+      }
+      try {
+        const r = await fetch('/api/updates?force=true');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        document.getElementById('upd-app-ver').textContent = d.app.latest_version || `v${APP_VERSION}`;
+        document.getElementById('upd-app-msg').textContent = d.app.message;
+        document.getElementById('upd-cli-ver').textContent = d.upstream.current_version || t('updates.not_installed');
+        document.getElementById('upd-up-ver').textContent = d.upstream.latest_version || d.upstream.status;
+        document.getElementById('upd-up-msg').textContent = d.upstream.message;
+      } catch (e) {
+        document.getElementById('upd-up-msg').textContent = e.message;
+      }
+    }
+
+    function renderKernelChart() {
+      const ctx = document.getElementById('kernel-chart');
+      if (!ctx || typeof Chart === 'undefined') return;
+      const dark = isDarkActive();
+      if (kernelChart) kernelChart.destroy();
+      kernelChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: Array.from({ length: 32 }, (_, i) => `L${i + 1}`),
+          datasets: [{
+            data: Array.from({ length: 32 }, (_, i) => +((state.kernelStrength * Math.exp(-Math.pow((((i / 31) * 2 - 1) - (state.modifier === 'ARA' ? 0.15 : 0.25)) / 0.62, 2))).toFixed(3))),
+            borderColor: dark ? '#528bff' : '#2f6bff',
+            backgroundColor: dark ? 'rgba(82,139,255,0.16)' : 'rgba(47,107,255,0.12)',
+            fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2.5
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: dark ? '#8a97ab' : '#667085', maxTicksLimit: 8 }, grid: { display: false } },
+            y: { min: 0, max: 1.3, ticks: { color: dark ? '#8a97ab' : '#667085' }, grid: { color: dark ? 'rgba(255,255,255,0.06)' : 'rgba(16,24,40,0.06)' } }
+          }
+        }
+      });
+    }
+
+    function renderParetoChart() {
+      const ctx = document.getElementById('pareto-chart');
+      if (!ctx || typeof Chart === 'undefined') return;
+      const dark = isDarkActive();
+      const pts = state.trials.map(x => ({ x: x.kl, y: x.target, id: x.id }));
+      if (paretoChart) paretoChart.destroy();
+      paretoChart = new Chart(ctx, {
+        type: 'scatter',
+        data: {
+          datasets: [
+            { label: 'Trials', data: pts.filter(p => p.id !== state.selectedTrialId), backgroundColor: dark ? 'rgba(148,163,184,0.55)' : 'rgba(71,84,103,0.45)', pointRadius: 6 },
+            { label: 'Selected', data: pts.filter(p => p.id === state.selectedTrialId), backgroundColor: dark ? '#528bff' : '#2f6bff', borderColor: '#fff', borderWidth: 2, pointRadius: 9 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: dark ? '#b5bfd0' : '#475467' } } },
+          scales: {
+            x: { title: { display: true, text: 'KL Divergence', color: dark ? '#8a97ab' : '#667085' }, grid: { color: dark ? 'rgba(255,255,255,0.06)' : 'rgba(16,24,40,0.06)' } },
+            y: { title: { display: true, text: 'Target Score', color: dark ? '#8a97ab' : '#667085' }, grid: { color: dark ? 'rgba(255,255,255,0.06)' : 'rgba(16,24,40,0.06)' } }
+          }
+        }
+      });
+    }
+
+    function syncAll() {
+      const dark = isDarkActive();
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.classList.toggle('privacy-active', state.privacyBlur);
+      document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+
+      const themeIcon = document.getElementById('theme-icon');
+      themeIcon.setAttribute('data-lucide', state.themePref === 'system' ? 'monitor' : (state.themePref === 'dark' ? 'moon' : 'sun'));
+
+      document.getElementById('quant-toggle').setAttribute('aria-checked', String(state.quantBnb4));
+      document.getElementById('sidebar-privacy-toggle').setAttribute('aria-checked', String(state.privacyBlur));
+      document.getElementById('reduce-motion-toggle').setAttribute('aria-checked', String(state.reduceMotion));
+
+      document.getElementById('kpi-trials').textContent = String(state.nTrials);
+      document.getElementById('kpi-scorers').textContent = String(state.activeScorers.size);
+      document.getElementById('kpi-modifier').textContent = state.modifier;
+      document.getElementById('kpi-eta').textContent = `~${Math.max(5, Math.round((state.nTrials / 100) * 25))}m`;
+      document.getElementById('trials-val').textContent = String(state.nTrials);
+      document.getElementById('batch-val').textContent = state.batchSize === 0 ? '0 (auto)' : String(state.batchSize);
+      document.getElementById('kernel-val').textContent = state.kernelStrength.toFixed(2);
+      document.getElementById('toml-output').textContent = buildToml();
+      document.getElementById('cli-output').textContent = buildCliCommand();
+
+      const warnBox = document.getElementById('v2-warnings-box');
+      const warns = [];
+      if (!state.quantBnb4 && state.batchSize > 32) warns.push('High batch_size without bnb_4bit may exceed VRAM.');
+      if (state.nTrials < 20) warns.push('n_trials < 20 may under-explore Optuna frontier.');
+      V1_KEYS.forEach(k => { if (state.systemPrompt.includes(k)) warns.push(`v1.x key detected: ${k}`); });
+      if (warns.length) { warnBox.innerHTML = warns.map(w => `<div>• ${esc(w)}</div>`).join(''); warnBox.classList.remove('hidden'); }
+      else { warnBox.classList.add('hidden'); }
+
+      // Nav
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const a = btn.dataset.nav === state.view;
+        btn.setAttribute('aria-selected', String(a));
+        btn.className = a
+          ? 'nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-left bg-[var(--accent-soft)] text-[var(--accent)]'
+          : 'nav-btn t-press flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-left text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]';
+      });
+      document.querySelectorAll('.nav-btn-mob').forEach(btn => {
+        const a = btn.dataset.nav === state.view;
+        btn.className = a
+          ? 'nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold text-[var(--accent)] bg-[var(--accent-soft)]'
+          : 'nav-btn-mob flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-medium text-[var(--text-muted)]';
+      });
+      VIEW_ORDER.forEach(v => {
+        const el = document.getElementById('view-' + v);
+        el.classList.toggle('hidden', v !== state.view);
+      });
+
+      // Presets
+      const pGrid = document.getElementById('preset-grid');
+      pGrid.innerHTML = PRESETS.map(p => {
+        const a = p.id === state.presetId;
+        return `<button type="button" role="radio" aria-checked="${a}" data-preset="${p.id}" class="t-press px-3 py-1.5 rounded-full text-xs font-mono font-semibold border ${a ? 'bg-[var(--accent)] text-white border-[var(--accent)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-hairline)]'}">${esc(p.label)}</button>`;
+      }).join('');
+      const curP = PRESETS.find(p => p.id === state.presetId) || PRESETS[0];
+      document.getElementById('active-preset-file').textContent = curP.file;
+      document.getElementById('preset-desc').textContent = curP.desc;
+      pGrid.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+        state.presetId = b.dataset.preset;
+        state.activeScorers = new Set((PRESETS.find(p => p.id === state.presetId) || PRESETS[0]).scorers);
+        syncAll();
+      }));
+
+      // Modifiers
+      document.querySelectorAll('.mod-seg').forEach(b => {
+        const a = b.dataset.mod === state.modifier;
+        b.className = a ? 'mod-seg px-3 py-1 rounded-full text-[11px] font-bold bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm' : 'mod-seg px-3 py-1 rounded-full text-[11px] font-medium text-[var(--text-muted)]';
+      });
+      document.querySelectorAll('.mod-card').forEach(c => {
+        const a = c.dataset.mod === state.modifier;
+        c.setAttribute('aria-checked', String(a));
+        c.className = a ? 'mod-card t-press text-left p-4 rounded-2xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] space-y-1.5' : 'mod-card t-press text-left p-4 rounded-2xl border-2 border-[var(--border-hairline)] bg-[var(--bg-subtle)] space-y-1.5';
+      });
+
+      // Scorers
+      const sList = document.getElementById('scorer-list');
+      sList.innerHTML = SCORERS.map(s => {
+        const c = state.activeScorers.has(s.id);
+        return `<div class="subtle-box p-3 flex items-center justify-between gap-3"><div><div class="text-xs font-bold">${esc(s.id)}</div><div class="text-[10px] font-mono text-[var(--text-muted)]">${esc(s.file)}</div></div><button type="button" role="switch" aria-checked="${c}" data-scorer="${s.id}" class="pill-switch"><span class="pill-switch-thumb"></span></button></div>`;
+      }).join('');
+      sList.querySelectorAll('[data-scorer]').forEach(sw => sw.addEventListener('click', () => {
+        const id = sw.dataset.scorer;
+        if (state.activeScorers.has(id)) {
+          if (state.activeScorers.size <= 1) return;
+          state.activeScorers.delete(id);
+        } else state.activeScorers.add(id);
+        syncAll();
+      }));
+      document.getElementById('scorer-count-pill').textContent = String(state.activeScorers.size);
+
+      // Trials table
+      document.getElementById('trial-table-body').innerHTML = state.trials.slice(0, 6).map(x => {
+        const sel = x.id === state.selectedTrialId;
+        return `<tr class="border-b border-[var(--border-hairline)] ${sel ? 'bg-[var(--accent-soft)]' : ''}"><td class="py-2 pr-3 font-mono font-semibold">#${x.id}</td><td class="py-2 px-2 font-mono">${x.target.toFixed(3)}</td><td class="py-2 px-2 font-mono">${x.kl.toFixed(3)}</td><td class="py-2 pl-2 text-right"><button type="button" data-pick="${x.id}" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${sel ? 'bg-[var(--accent)] text-white' : 'subtle-box'}">${sel ? '●' : '→'}</button></td></tr>`;
+      }).join('');
+      document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { state.selectedTrialId = Number(b.dataset.pick); syncAll(); }));
+      document.getElementById('selected-trial-badge').textContent = `#${state.selectedTrialId ?? '--'}`;
+      document.getElementById('manifest-preview').textContent = buildManifest();
+
+      applyI18n();
+      if (state.view === 'lab') renderKernelChart();
+      if (state.view === 'trials') renderParetoChart();
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+    }
+
+    function runSim() {
+      if (!validateModelInput()) return;
+      clearInterval(simInterval);
+      let p = 0;
+      const badge = document.getElementById('sim-status-badge');
+      badge.textContent = t('quick.status_running');
+      simInterval = setInterval(() => {
+        p = Math.min(100, p + 25);
+        document.getElementById('sim-progress-bar').style.width = p + '%';
+        document.getElementById('sim-progress-pct').textContent = p + '%';
+        document.getElementById('sim-progressbar').setAttribute('aria-valuenow', String(p));
+        if (p >= 100) {
+          clearInterval(simInterval);
+          badge.textContent = t('quick.status_done');
+          generateDemoTrials();
+          showToast(t('quick.status_done'));
+        }
+      }, 180);
+    }
+
+    function bindEvents() {
+      document.getElementById('win-minimize-btn').addEventListener('click', () => handleWindowControl('minimize'));
+      document.getElementById('win-maximize-btn').addEventListener('click', () => handleWindowControl('toggle_maximize'));
+      document.getElementById('win-close-btn').addEventListener('click', () => handleWindowControl('close'));
+
+      document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.nav; syncAll(); }));
+      document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.goto; syncAll(); }));
+      document.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', () => { state.modifier = b.dataset.mod; syncAll(); }));
+      document.querySelectorAll('.quick-model-chip').forEach(b => b.addEventListener('click', () => { state.model = b.dataset.model; document.getElementById('model-input').value = state.model; syncAll(); }));
+
+      document.getElementById('model-input').addEventListener('input', e => { state.model = e.target.value; document.getElementById('toml-output').textContent = buildToml(); document.getElementById('cli-output').textContent = buildCliCommand(); });
+      document.getElementById('validate-model-btn').addEventListener('click', validateModelInput);
+      document.getElementById('quant-toggle').addEventListener('click', () => { state.quantBnb4 = !state.quantBnb4; syncAll(); });
+      document.getElementById('sidebar-privacy-toggle').addEventListener('click', () => { state.privacyBlur = !state.privacyBlur; syncAll(); });
+      document.getElementById('reduce-motion-toggle').addEventListener('click', () => { state.reduceMotion = !state.reduceMotion; syncAll(); });
+
+      document.getElementById('lang-select').addEventListener('change', e => { state.langPref = e.target.value; savePrefs(); syncAll(); });
+      document.getElementById('mobile-lang-select').addEventListener('change', e => { state.langPref = e.target.value; savePrefs(); syncAll(); });
+      document.getElementById('theme-select').addEventListener('change', e => { state.themePref = e.target.value; savePrefs(); syncAll(); });
+      document.getElementById('quick-theme-btn').addEventListener('click', () => {
+        const order = ['system', 'light', 'dark'];
+        state.themePref = order[(order.indexOf(state.themePref) + 1) % order.length];
+        savePrefs(); syncAll();
+      });
+
+      document.getElementById('trials-slider').addEventListener('input', e => { state.nTrials = Number(e.target.value); syncAll(); });
+      document.getElementById('batch-slider').addEventListener('input', e => { state.batchSize = Number(e.target.value); syncAll(); });
+      document.getElementById('kernel-slider').addEventListener('input', e => { state.kernelStrength = Number(e.target.value); syncAll(); });
+      document.getElementById('sys-prompt-input').addEventListener('input', e => { state.systemPrompt = e.target.value; syncAll(); });
+
+      document.getElementById('run-sim-btn').addEventListener('click', runSim);
+      document.getElementById('quick-copy-cmd').addEventListener('click', () => copyText(buildCliCommand(), 'CLI'));
+      document.getElementById('copy-toml-btn').addEventListener('click', () => copyText(buildToml(), 'config.toml'));
+      document.getElementById('copy-cli-btn').addEventListener('click', () => copyText(buildCliCommand(), 'CLI'));
+      document.getElementById('download-toml-btn').addEventListener('click', () => downloadFile('config.toml', buildToml()));
+      document.getElementById('download-manifest-btn').addEventListener('click', () => downloadFile('reproduce.json', buildManifest(), 'application/json'));
+      document.getElementById('reroll-trials-btn').addEventListener('click', () => { generateDemoTrials(); syncAll(); });
+      document.getElementById('dryrun-btn').addEventListener('click', () => {
+        const box = document.getElementById('log-console');
+        box.textContent += `\n[DRY-RUN] model=${state.model} | modifier=${state.modifier} | n_trials=${state.nTrials}`;
+        box.scrollTop = box.scrollHeight;
+      });
+      document.getElementById('clear-logs-btn').addEventListener('click', () => { document.getElementById('log-console').textContent = ''; });
+      document.getElementById('check-updates-btn').addEventListener('click', checkUpdates);
+      document.getElementById('probe-backend-btn').addEventListener('click', () => probeBackend(true));
+
+      if (mqlDark && mqlDark.addEventListener) {
+        mqlDark.addEventListener('change', () => { if (state.themePref === 'system') syncAll(); });
+      }
+    }
+
+    loadPrefs();
+    generateDemoTrials();
+    bindEvents();
+    syncAll();
+    probeBackend(false);
+  </script>
+</body>
+</html>
